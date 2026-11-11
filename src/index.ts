@@ -78,6 +78,25 @@ export function apply(ctx: Context, config: Config) {
     return false
   }
 
+  // 检查消息列表是否具有可展示的实质正文内容（排除 quote 本身与纯空白文本）
+  function hasSubstantiveContent(elements?: h[]): boolean {
+    if (!Array.isArray(elements) || elements.length === 0) return false
+    for (const el of elements) {
+      if (!el || el.type === 'quote') continue
+      if (el.type === 'text') {
+        const text = String(el.attrs?.content ?? '').trim()
+        if (text.length > 0) return true
+        continue
+      }
+      if (['p', 'message', 'figure'].includes(el.type)) {
+        if (Array.isArray(el.children) && hasSubstantiveContent(el.children)) return true
+        continue
+      }
+      return true
+    }
+    return false
+  }
+
   function hasMatchingElement(elements: h[], targetType: string): boolean {
     if (!Array.isArray(elements)) return false
     for (const el of elements) {
@@ -150,6 +169,12 @@ export function apply(ctx: Context, config: Config) {
     }
 
     if (config.quoteMode === 'never') {
+      return
+    }
+
+    // 检查消息是否具有实质正文内容（避免将空消息或纯空白文本赋予 quote 导致变成空气泡）
+    if (!hasSubstantiveContent(session.elements)) {
+      logDebug(`🚫 [before-send] 出站消息无实质正文内容（空消息/纯空白）🛡️，跳过添加引用`)
       return
     }
 
